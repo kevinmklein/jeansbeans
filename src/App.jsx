@@ -13,11 +13,11 @@ const C = {
   navy:     "#2C3E5D",
   text:     "#2A2016",
   muted:    "#7A6E63",
-  bean:     "#6B3D1E",   // deep espresso — the "bean" accent
+  bean:     "#6B3D1E",
   beanLight:"#F5EBE0",
 };
 
-const PASSWORD = "jeansbean$";
+const PASSWORD = "mac&cheese";
 
 // ── BUDGET LINE ITEMS — actuals from mom ─────────────────────────────────────
 const DEFAULT_INCOME = [
@@ -64,6 +64,7 @@ const CATEGORIES = [...new Set(DEFAULT_EXPENSES.map(e => e.category))];
 
 const STORAGE_KEY_INCOME   = "jeansbeans_income_v1";
 const STORAGE_KEY_EXPENSES = "jeansbeans_expenses_v1";
+const STORAGE_KEY_CUSTOM   = "jeansbeans_custom_v1";
 
 // ── HELPERS ───────────────────────────────────────────────────────────────────
 const fmt$ = v => {
@@ -76,7 +77,6 @@ function loadFromStorage(key, defaults) {
     const raw = localStorage.getItem(key);
     if (!raw) return defaults.map(d => ({ ...d }));
     const saved = JSON.parse(raw);
-    // Merge saved amounts onto defaults (preserves new items added in future updates)
     return defaults.map(d => ({
       ...d,
       amount: saved[d.id] !== undefined ? saved[d.id] : d.amount,
@@ -90,6 +90,15 @@ function saveToStorage(key, items) {
   const map = {};
   items.forEach(i => { map[i.id] = i.amount; });
   localStorage.setItem(key, JSON.stringify(map));
+}
+
+function loadCustomFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_CUSTOM);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
 }
 
 // ── PASSWORD GATE ─────────────────────────────────────────────────────────────
@@ -122,13 +131,14 @@ function PasswordGate({ onUnlock }) {
     }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)} }
         @keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
         .shake { animation: shake 0.4s ease; }
         .fadeUp { animation: fadeUp 0.5s ease forwards; }
       `}</style>
 
-      <div className="fadeUp" style={{ textAlign: "center", maxWidth: 360 }}>
+      <div className="fadeUp" style={{ textAlign: "center", maxWidth: 360, width: "100%" }}>
         <div style={{ fontSize: 64, marginBottom: 8 }}>🫘</div>
         <div style={{ fontFamily: "'Playfair Display', Georgia, serif", fontSize: 42, fontWeight: 700, color: C.bean, lineHeight: 1.1, marginBottom: 8 }}>
           Jean's Beans
@@ -155,6 +165,7 @@ function PasswordGate({ onUnlock }) {
               outline: "none", background: C.cream,
               textAlign: "center", letterSpacing: "4px",
               transition: "border-color 0.2s",
+              boxSizing: "border-box",
             }}
           />
           {error && (
@@ -249,21 +260,113 @@ function AmountField({ value, onChange, highlight }) {
   );
 }
 
+// ── ADD ITEM INLINE FORM ──────────────────────────────────────────────────────
+function AddItemForm({ onAdd, onCancel, showCategoryField }) {
+  const [catName,    setCatName]    = useState("");
+  const [itemLabel,  setItemLabel]  = useState("");
+  const [itemAmount, setItemAmount] = useState("");
+  const firstRef = useRef(null);
+
+  useEffect(() => { firstRef.current?.focus(); }, []);
+
+  const submit = () => {
+    const label = itemLabel.trim();
+    const cat   = showCategoryField ? catName.trim() : null;
+    if (!label) return;
+    if (showCategoryField && !cat) return;
+    onAdd({ label, amount: Math.round(parseFloat(itemAmount.replace(/[^0-9.]/g, "")) || 0), category: cat });
+    setItemLabel("");
+    setItemAmount("");
+    setCatName("");
+  };
+
+  const inputStyle = {
+    padding: "9px 12px", fontSize: 14, borderRadius: 8,
+    border: `1.5px solid ${C.sand}`, fontFamily: "'Lora', Georgia, serif",
+    color: C.text, background: "white", outline: "none",
+    boxSizing: "border-box",
+  };
+
+  return (
+    <div style={{
+      background: C.beanLight, borderTop: `1px solid ${C.sand}`,
+      padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10,
+    }}>
+      {showCategoryField && (
+        <input
+          ref={firstRef}
+          type="text"
+          placeholder="Category name (e.g. Travel)"
+          value={catName}
+          onChange={e => setCatName(e.target.value)}
+          onKeyDown={e => e.key === "Escape" && onCancel()}
+          style={{ ...inputStyle, width: "100%" }}
+        />
+      )}
+      <div style={{ display: "flex", gap: 8 }}>
+        <input
+          ref={showCategoryField ? undefined : firstRef}
+          type="text"
+          placeholder="Item name"
+          value={itemLabel}
+          onChange={e => setItemLabel(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") submit(); if (e.key === "Escape") onCancel(); }}
+          style={{ ...inputStyle, flex: 1 }}
+        />
+        <input
+          type="text"
+          inputMode="numeric"
+          placeholder="$0"
+          value={itemAmount}
+          onChange={e => setItemAmount(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter") submit(); if (e.key === "Escape") onCancel(); }}
+          style={{ ...inputStyle, width: 80, textAlign: "right" }}
+        />
+      </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button
+          onClick={submit}
+          style={{
+            padding: "8px 18px", borderRadius: 20, border: "none",
+            background: C.bean, color: "white", fontSize: 13, fontWeight: 700,
+            cursor: "pointer", fontFamily: "'Lora', Georgia, serif",
+          }}
+        >
+          {showCategoryField ? "Create category" : "Add item"}
+        </button>
+        <button
+          onClick={onCancel}
+          style={{
+            padding: "8px 16px", borderRadius: 20, border: `1.5px solid ${C.sandDark}`,
+            background: "white", color: C.muted, fontSize: 13,
+            cursor: "pointer", fontFamily: "'Lora', Georgia, serif",
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── MAIN BUDGET APP ───────────────────────────────────────────────────────────
 function BudgetApp({ onLock }) {
-  const [income,   setIncome]   = useState(() => loadFromStorage(STORAGE_KEY_INCOME, DEFAULT_INCOME));
-  const [expenses, setExpenses] = useState(() => loadFromStorage(STORAGE_KEY_EXPENSES, DEFAULT_EXPENSES));
-  const [showReset, setShowReset] = useState(false);
-  const [justSaved, setJustSaved] = useState(false);
+  const [income,         setIncome]         = useState(() => loadFromStorage(STORAGE_KEY_INCOME, DEFAULT_INCOME));
+  const [expenses,       setExpenses]       = useState(() => loadFromStorage(STORAGE_KEY_EXPENSES, DEFAULT_EXPENSES));
+  const [customExpenses, setCustomExpenses] = useState(() => loadCustomFromStorage());
+  const [showReset,      setShowReset]      = useState(false);
+  const [justSaved,      setJustSaved]      = useState(false);
+  // null | "new-category" | <category-name string> (adding item to existing custom cat)
+  const [addingTo,       setAddingTo]       = useState(null);
 
-  // Auto-save whenever income or expenses change
   useEffect(() => {
     saveToStorage(STORAGE_KEY_INCOME, income);
     saveToStorage(STORAGE_KEY_EXPENSES, expenses);
+    localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(customExpenses));
     setJustSaved(true);
     const t = setTimeout(() => setJustSaved(false), 1500);
     return () => clearTimeout(t);
-  }, [income, expenses]);
+  }, [income, expenses, customExpenses]);
 
   const updateIncome = (id, amount) => {
     setIncome(prev => prev.map(i => i.id === id ? { ...i, amount } : i));
@@ -273,18 +376,36 @@ function BudgetApp({ onLock }) {
     setExpenses(prev => prev.map(e => e.id === id ? { ...e, amount } : e));
   };
 
+  const updateCustomExpense = (id, amount) => {
+    setCustomExpenses(prev => prev.map(e => e.id === id ? { ...e, amount } : e));
+  };
+
+  const deleteCustomItem = (id) => {
+    setCustomExpenses(prev => prev.filter(e => e.id !== id));
+  };
+
+  const addCustomItem = ({ label, amount, category }) => {
+    const id = `custom_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setCustomExpenses(prev => [...prev, { id, label, amount, category }]);
+    setAddingTo(null);
+  };
+
   const handleReset = () => {
     setIncome(DEFAULT_INCOME.map(d => ({ ...d })));
     setExpenses(DEFAULT_EXPENSES.map(d => ({ ...d })));
+    setCustomExpenses([]);
     localStorage.removeItem(STORAGE_KEY_INCOME);
     localStorage.removeItem(STORAGE_KEY_EXPENSES);
+    localStorage.removeItem(STORAGE_KEY_CUSTOM);
     setShowReset(false);
   };
 
   const totalIncome   = income.reduce((s, i) => s + (Number(i.amount) || 0), 0);
-  const totalExpenses = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const totalExpenses = [...expenses, ...customExpenses].reduce((s, e) => s + (Number(e.amount) || 0), 0);
   const net           = totalIncome - totalExpenses;
   const isShortfall   = net < 0;
+
+  const customCategories = [...new Set(customExpenses.map(e => e.category))];
 
   return (
     <div style={{ background: C.cream, minHeight: "100vh", fontFamily: "'Lora', Georgia, serif", color: C.text }}>
@@ -335,7 +456,7 @@ function BudgetApp({ onLock }) {
 
       <div style={{ maxWidth: 680, margin: "0 auto", padding: "40px 24px 120px" }}>
 
-        {/* ── NET RESULT — top of page for immediate visibility ── */}
+        {/* ── NET RESULT ── */}
         <div style={{
           background: isShortfall
             ? "linear-gradient(135deg, #A8522A, #C4747A)"
@@ -375,6 +496,7 @@ function BudgetApp({ onLock }) {
 
         {/* ── EXPENSES by category ── */}
         <Section title="Your Expenses" emoji="📋">
+          {/* Default categories */}
           {CATEGORIES.map((cat, ci) => {
             const items = expenses.filter(e => e.category === cat);
             const catTotal = items.reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -406,6 +528,87 @@ function BudgetApp({ onLock }) {
               </div>
             );
           })}
+
+          {/* Custom categories */}
+          {customCategories.map(cat => {
+            const items = customExpenses.filter(e => e.category === cat);
+            const catTotal = items.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+            const isAddingHere = addingTo === cat;
+            return (
+              <div key={cat}>
+                <div style={{
+                  fontSize: 11, fontWeight: 700, color: C.muted,
+                  textTransform: "uppercase", letterSpacing: "1.5px",
+                  padding: "14px 16px 6px",
+                  borderTop: `1px solid ${C.sand}`,
+                  display: "flex", justifyContent: "space-between", alignItems: "center",
+                }}>
+                  <span>{cat}</span>
+                  <span style={{ fontFamily: "'Lora', Georgia, serif", letterSpacing: 0, fontWeight: 600, color: C.sienna }}>
+                    {fmt$(catTotal)}
+                  </span>
+                </div>
+                {items.map((item, idx) => (
+                  <LineItem
+                    key={item.id}
+                    label={item.label}
+                    amount={item.amount}
+                    onChange={v => updateCustomExpense(item.id, v)}
+                    isLast={idx === items.length - 1 && !isAddingHere}
+                    indent
+                    defaultAmount={0}
+                    onDelete={() => deleteCustomItem(item.id)}
+                  />
+                ))}
+                {isAddingHere ? (
+                  <AddItemForm
+                    showCategoryField={false}
+                    onAdd={({ label, amount }) => addCustomItem({ label, amount, category: cat })}
+                    onCancel={() => setAddingTo(null)}
+                  />
+                ) : (
+                  <button
+                    onClick={() => setAddingTo(cat)}
+                    style={{
+                      display: "block", width: "100%",
+                      padding: "9px 28px", textAlign: "left",
+                      border: "none", borderTop: `1px dashed ${C.sand}`,
+                      background: "transparent", color: C.sienna,
+                      fontSize: 13, cursor: "pointer",
+                      fontFamily: "'Lora', Georgia, serif", fontStyle: "italic",
+                    }}
+                  >
+                    + Add item to {cat}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+
+          {/* Add new category */}
+          {addingTo === "new-category" ? (
+            <AddItemForm
+              showCategoryField
+              onAdd={({ label, amount, category }) => addCustomItem({ label, amount, category })}
+              onCancel={() => setAddingTo(null)}
+            />
+          ) : (
+            <div style={{ borderTop: `1px solid ${C.sand}`, padding: "12px 16px" }}>
+              <button
+                onClick={() => setAddingTo("new-category")}
+                style={{
+                  padding: "9px 20px", borderRadius: 20,
+                  border: `1.5px dashed ${C.sandDark}`,
+                  background: "transparent", color: C.sienna,
+                  fontSize: 13, cursor: "pointer",
+                  fontFamily: "'Lora', Georgia, serif", fontStyle: "italic",
+                }}
+              >
+                + Add a category
+              </button>
+            </div>
+          )}
+
           <TotalRow label="Total expenses" value={totalExpenses} color={C.rust} />
         </Section>
 
@@ -427,7 +630,7 @@ function BudgetApp({ onLock }) {
           ) : (
             <div style={{ background: "white", borderRadius: 16, padding: "20px 24px", boxShadow: "0 2px 16px rgba(0,0,0,0.08)", display: "inline-block" }}>
               <div style={{ fontSize: 15, color: C.text, marginBottom: 14 }}>
-                This will reset all amounts back to the original numbers. Are you sure?
+                This will reset all amounts back to the original numbers and remove any custom categories. Are you sure?
               </div>
               <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
                 <button onClick={() => setShowReset(false)} style={{ padding: "9px 20px", borderRadius: 20, border: `1.5px solid ${C.sand}`, background: "white", color: C.muted, fontSize: 14, cursor: "pointer", fontFamily: "'Lora', Georgia, serif" }}>
@@ -473,7 +676,7 @@ function Section({ title, emoji, children }) {
 }
 
 // ── LINE ITEM ROW ─────────────────────────────────────────────────────────────
-function LineItem({ label, amount, onChange, isLast, indent, defaultAmount }) {
+function LineItem({ label, amount, onChange, isLast, indent, defaultAmount, onDelete }) {
   const changed = amount !== defaultAmount;
   return (
     <div
@@ -488,17 +691,35 @@ function LineItem({ label, amount, onChange, isLast, indent, defaultAmount }) {
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1 }}>
-        {changed && (
+        {changed && !onDelete && (
           <div style={{ width: 6, height: 6, borderRadius: "50%", background: C.sienna, flexShrink: 0 }} title="You've changed this amount" />
         )}
         <span style={{
           fontSize: 15, color: C.text, lineHeight: 1.4,
-          paddingLeft: changed ? 0 : 14,
+          paddingLeft: (changed && !onDelete) ? 0 : 14,
         }}>
           {label}
         </span>
       </div>
-      <AmountField value={amount} onChange={onChange} highlight={changed} />
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <AmountField value={amount} onChange={onChange} highlight={changed} />
+        {onDelete && (
+          <button
+            onClick={onDelete}
+            title="Remove this item"
+            style={{
+              width: 24, height: 24, borderRadius: "50%",
+              border: `1.5px solid ${C.sandDark}`,
+              background: "white", color: C.muted,
+              fontSize: 14, lineHeight: 1, cursor: "pointer",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              flexShrink: 0, padding: 0,
+            }}
+          >
+            ×
+          </button>
+        )}
+      </div>
     </div>
   );
 }
